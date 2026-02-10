@@ -1,0 +1,71 @@
+@echo off
+REM {{ app_name }} - 설치 스크립트 (Windows)
+REM uv를 사용하여 Python 가상환경 생성 및 의존성 설치
+
+cd /d "%~dp0"
+
+echo =========================================
+echo   {{ app_name }} 설치
+echo =========================================
+echo.
+
+REM 1. uv 설치 확인 및 설치
+where uv >nul 2>&1
+if %errorlevel%==0 (
+    echo [OK] uv가 이미 설치되어 있습니다.
+) else (
+    echo [--] uv를 설치합니다...
+    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+    REM PATH 갱신
+    set "PATH=%USERPROFILE%\.local\bin;%PATH%"
+    where uv >nul 2>&1
+    if errorlevel 1 (
+        echo [ERROR] uv 설치에 실패했습니다.
+        echo         수동으로 설치해주세요: https://docs.astral.sh/uv/getting-started/installation/
+        pause
+        exit /b 1
+    )
+    echo [OK] uv 설치 완료
+)
+
+echo.
+
+REM 2. Python 가상환경 생성 및 의존성 설치
+echo [--] Python 가상환경을 생성하고 의존성을 설치합니다...
+
+if not exist "pyproject.toml" (
+    uv venv .venv
+    echo [OK] 가상환경 생성 완료: .venv\
+    call .venv\Scripts\activate.bat
+    uv pip install -r requirements.txt
+) else (
+    uv sync
+)
+
+echo [OK] 의존성 설치 완료
+echo.
+
+REM 3. .env 파일 설정
+if not exist ".env" (
+    copy .env.example .env >nul
+    echo [--] .env 파일이 생성되었습니다.
+    echo.
+    echo   중요: .env 파일을 편집하여 설정을 완료하세요!
+    echo.
+    echo   COMFYUI_PATH=C:\path\to\your\ComfyUI
+    echo.
+) else (
+    echo [OK] .env 파일이 이미 존재합니다.
+)
+
+echo.
+echo =========================================
+echo   설치 완료!
+echo =========================================
+echo.
+echo 실행 방법:
+echo   1. .env 파일에서 COMFYUI_PATH를 설정
+echo   2. run.bat 실행
+echo   3. 브라우저에서 http://localhost:{{ app_port }} 접속
+echo.
+pause

@@ -1,0 +1,36 @@
+@echo off
+REM {{ app_name }} - 실행 스크립트 (Windows)
+
+cd /d "%~dp0"
+
+REM .env 파일 확인
+if not exist .env (
+    echo 오류: .env 파일이 없습니다.
+    echo .env.example을 참고하여 .env 파일을 생성해주세요:
+    echo   copy .env.example .env
+    echo   .env 파일을 열어 COMFYUI_PATH를 설정하세요
+    exit /b 1
+)
+
+REM 가상환경 활성화
+if exist ".venv\Scripts\activate.bat" (
+    call .venv\Scripts\activate.bat
+)
+
+REM 의존성 설치 확인
+python -c "import fastapi" 2>nul
+if errorlevel 1 (
+    echo 의존성을 설치합니다...
+    where uv >nul 2>&1
+    if %errorlevel%==0 (
+        uv pip install -r requirements.txt
+    ) else (
+        pip install -r requirements.txt
+    )
+)
+
+echo {{ app_name }} 서버를 시작합니다...
+echo 웹 UI: http://localhost:{{ app_port }}
+echo.
+
+uvicorn app:app --host 0.0.0.0 --port {{ app_port }} --reload

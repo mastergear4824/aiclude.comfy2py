@@ -1,0 +1,180 @@
+"""{{ app_name }} - FastAPI 애플리케이션
+
+ComfyUI 워크플로우 기반 자동 생성된 REST API + Web UI 서버.
+comfy2py에 의해 생성됨.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import shutil
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+
+import config
+from executor import execute_workflow
+from models import GenerateResponse, HealthResponse, WorkflowRequest
+
+# 로깅 설정
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+# 진행 상태 저장 (prompt_id -> 상태 정보)
+_progress_store: dict[str, dict[str, Any]] = {}
+
+# 생성 결과 저장 (prompt_id -> 이미지 경로 목록)
+_result_store: dict[str, list[str]] = {}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """앱 시작/종료 시 실행되는 컨텍스트 매니저"""
+    logger.info("{{ app_name }} 서버 시작")
+    logger.info(f"ComfyUI 경로: {config.COMFYUI_PATH}")
+    logger.info(f"출력 디렉토리: {config.OUTPUT_DIR}")
+    yield
+    logger.info("{{ app_name }} 서버 종료")
+
+
+app = FastAPI(
+    title="{{ app_name }}",
+    description="ComfyUI 워크플로우 기반 이미지 생성 API",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+# 정적 파일 서빙 (Web UI)
+STATIC_DIR = Path(__file__).parent / "static"
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/", response_class=HTMLResponse)
+async def root():
+    """웹 UI 메인 페이지"""
+    index_path = STATIC_DIR / "index.html"
+    if index_path.exists():
+        return index_path.read_text(encoding="utf-8")
+    return HTMLResponse("<h1>{{ app_name }}</h1><p>static/index.html 파일이 없습니다.</p>")
+
+
+@app.get("/api/health", response_model=HealthResponse)
+async def health_check():
+    """서버 상태 확인"""
+    return HealthResponse()
+
+
+@app.post("/api/generate", response_model=GenerateResponse)
+async def generate(request: WorkflowRequest):
+    """워크플로우 실행 요청
+
+    모든 파라미터는 선택 사항이며, 제공되지 않으면 워크플로우의 기본값을 사용합니다.
+    """
+    prompt_id = str(uuid.uuid4())
+
+    try:
+        # 진행 상태 초기화
+        _progress_store[prompt_id] = {
+            "status": "running",
+            "progress": 0,
+            "message": "워크플로우 실행 중...",
+        }
+
+        # 워크플로우 실행 (동기 작업을 스레드 풀에서 실행)
+        params = request.model_dump()
+        result_images = await asyncio.get_event_loop().run_in_executor(
+            None, execute_workflow, params
+        )
+
+        # 결과 이미지를 앱 출력 디렉토리로 복사
+        served_images: list[str] = []
+        for img_path in result_images:
+            img_path_obj = Path(img_path)
+            if img_path_obj.exists():
+                # 고유 파일명 생성
+                new_name = f"{prompt_id}_{img_path_obj.name}"
+                dest = config.OUTPUT_DIR / new_name
+                shutil.copy2(img_path_obj, dest)
+                served_images.append(new_name)
+
+        # 결과 저장
+        _result_store[prompt_id] = served_images
+        _progress_store[prompt_id] = {
+            "status": "completed",
+            "progress": 100,
+            "message": "생성 완료",
+        }
+
+        return GenerateResponse(
+            success=True,
+            message=f"이미지 {len(served_images)}장 생성 완료",
+            images=served_images,
+        )
+
+    except Exception as e:
+        logger.error(f"워크플로우 실행 오류: {e}")
+        _progress_store[prompt_id] = {
+            "status": "error",
+            "progress": 0,
+            "message": str(e),
+        }
+        raise HTTPException(
+            status_code=500,
+            detail=f"워크플로우 실행 실패: {e}",
+        ) from e
+
+
+@app.get("/api/images/{filename}")
+async def get_image(filename: str):
+    """생성된 이미지 파일 서빙"""
+    image_path = config.OUTPUT_DIR / filename
+    if not image_path.exists():
+        raise HTTPException(status_code=404, detail="이미지를 찾을 수 없습니다")
+
+    # 경로 탈출 방지
+    try:
+        image_path.resolve().relative_to(config.OUTPUT_DIR.resolve())
+    except ValueError:
+        raise HTTPException(status_code=403, detail="접근이 거부되었습니다")
+
+    return FileResponse(str(image_path))
+
+
+@app.websocket("/ws/progress/{prompt_id}")
+async def websocket_progress(websocket: WebSocket, prompt_id: str):
+    """WebSocket을 통한 생성 진행률 실시간 전달"""
+    await websocket.accept()
+
+    try:
+        while True:
+            status = _progress_store.get(prompt_id, {})
+            await websocket.send_json(status)
+
+            if status.get("status") in ("completed", "error"):
+                break
+
+            await asyncio.sleep(0.5)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await websocket.close()
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(
+        "app:app",
+        host="0.0.0.0",
+        port=config.APP_PORT,
+        reload=True,
+    )

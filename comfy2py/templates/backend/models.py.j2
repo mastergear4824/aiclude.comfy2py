@@ -1,0 +1,60 @@
+"""Pydantic 요청/응답 모델 - 워크플로우 파라미터 기반 자동 생성"""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, Field
+
+
+class WorkflowRequest(BaseModel):
+    """워크플로우 실행 요청 모델"""
+{% for param in parameters %}
+{% if param.param_type.value == "integer" %}
+    {{ param.api_name }}: int = Field(
+        default={{ param.default_value_repr }},
+        description="{{ param.description or param.display_name }}",
+{% if param.min_value is not none %}        ge={{ param.min_value }},
+{% endif %}
+{% if param.max_value is not none %}        le={{ param.max_value }},
+{% endif %}
+    )
+{% elif param.param_type.value == "float" %}
+    {{ param.api_name }}: float = Field(
+        default={{ param.default_value_repr }},
+        description="{{ param.description or param.display_name }}",
+{% if param.min_value is not none %}        ge={{ param.min_value }},
+{% endif %}
+{% if param.max_value is not none %}        le={{ param.max_value }},
+{% endif %}
+    )
+{% elif param.param_type.value == "boolean" %}
+    {{ param.api_name }}: bool = Field(
+        default={{ param.default_value_repr }},
+        description="{{ param.description or param.display_name }}",
+    )
+{% elif param.param_type.value == "choice" %}
+    {{ param.api_name }}: str = Field(
+        default={{ param.default_value_repr }},
+        description="{{ param.description or param.display_name }}",
+    )
+{% else %}
+    {{ param.api_name }}: str = Field(
+        default={{ param.default_value_repr }},
+        description="{{ param.description or param.display_name }}",
+    )
+{% endif %}
+{% endfor %}
+
+
+class GenerateResponse(BaseModel):
+    """워크플로우 실행 응답 모델"""
+
+    success: bool
+    message: str = ""
+    images: list[str] = Field(default_factory=list)
+
+
+class HealthResponse(BaseModel):
+    """헬스 체크 응답"""
+
+    status: str = "ok"
+    app_name: str = "{{ app_name }}"

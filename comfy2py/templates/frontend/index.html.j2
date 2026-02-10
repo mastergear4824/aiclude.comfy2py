@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ app_name }}</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>{{ app_name }}</h1>
+            <p class="subtitle">ComfyUI 워크플로우 기반 이미지 생성</p>
+        </header>
+
+        <main>
+            <form id="generate-form">
+{% for group_name, group_params in parameter_groups.items() %}
+                <fieldset class="param-group">
+                    <legend>{{ group_name }}</legend>
+{% for param in group_params %}
+                    <div class="form-field{% if param.category.value == 'advanced' %} advanced{% endif %}">
+                        <label for="{{ param.api_name }}">{{ param.display_name }}</label>
+{% if param.param_type.value == "text_multiline" %}
+                        <textarea
+                            id="{{ param.api_name }}"
+                            name="{{ param.api_name }}"
+                            rows="4"
+                            placeholder="{{ param.description }}"
+                        >{{ param.default_value }}</textarea>
+{% elif param.param_type.value == "integer" %}
+                        <div class="number-input-group">
+                            <input
+                                type="number"
+                                id="{{ param.api_name }}"
+                                name="{{ param.api_name }}"
+                                value="{{ param.default_value }}"
+{% if param.min_value is not none %}                                min="{{ param.min_value }}"
+{% endif %}
+{% if param.max_value is not none %}                                max="{{ param.max_value }}"
+{% endif %}
+{% if param.step %}                                step="{{ param.step }}"
+{% else %}                                step="1"
+{% endif %}
+                            >
+{% if param.input_name in ("seed", "noise_seed") %}
+                            <label class="randomize-label">
+                                <input type="checkbox" id="{{ param.api_name }}_randomize" checked>
+                                <span>랜덤</span>
+                            </label>
+{% endif %}
+                        </div>
+{% elif param.param_type.value == "float" %}
+                        <div class="range-input-group">
+                            <input
+                                type="range"
+                                id="{{ param.api_name }}_range"
+                                min="{{ param.min_value if param.min_value is not none else 0 }}"
+                                max="{{ param.max_value if param.max_value is not none else 1 }}"
+                                step="{{ param.step if param.step else 0.01 }}"
+                                value="{{ param.default_value }}"
+                                oninput="document.getElementById('{{ param.api_name }}').value = this.value"
+                            >
+                            <input
+                                type="number"
+                                id="{{ param.api_name }}"
+                                name="{{ param.api_name }}"
+                                value="{{ param.default_value }}"
+                                min="{{ param.min_value if param.min_value is not none else '' }}"
+                                max="{{ param.max_value if param.max_value is not none else '' }}"
+                                step="{{ param.step if param.step else 0.01 }}"
+                                oninput="document.getElementById('{{ param.api_name }}_range').value = this.value"
+                            >
+                        </div>
+{% elif param.param_type.value == "boolean" %}
+                        <label class="checkbox-label">
+                            <input
+                                type="checkbox"
+                                id="{{ param.api_name }}"
+                                name="{{ param.api_name }}"
+                                {{ "checked" if param.default_value else "" }}
+                            >
+                            <span>{{ param.description or "활성화" }}</span>
+                        </label>
+{% elif param.param_type.value == "choice" %}
+                        <select id="{{ param.api_name }}" name="{{ param.api_name }}">
+{% for choice in param.choices %}
+                            <option value="{{ choice }}"{{ ' selected' if choice == param.default_value else '' }}>{{ choice }}</option>
+{% endfor %}
+                        </select>
+{% elif param.param_type.value == "image_upload" %}
+                        <div class="image-upload-group">
+                            <input
+                                type="file"
+                                id="{{ param.api_name }}"
+                                name="{{ param.api_name }}"
+                                accept="image/*"
+                            >
+                            <div class="image-preview" id="{{ param.api_name }}_preview"></div>
+                        </div>
+{% else %}
+                        <input
+                            type="text"
+                            id="{{ param.api_name }}"
+                            name="{{ param.api_name }}"
+                            value="{{ param.default_value }}"
+                            placeholder="{{ param.description }}"
+                        >
+{% endif %}
+{% if param.description and param.param_type.value not in ("boolean",) %}
+                        <small class="field-description">{{ param.description }}</small>
+{% endif %}
+                    </div>
+{% endfor %}
+                </fieldset>
+{% endfor %}
+
+                <div class="actions">
+                    <button type="submit" id="generate-btn" class="btn-primary">
+                        <span class="btn-text">이미지 생성</span>
+                        <span class="btn-loading" style="display:none;">생성 중...</span>
+                    </button>
+                </div>
+            </form>
+
+            <section id="progress-section" style="display:none;">
+                <h2>진행 상태</h2>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progress-fill"></div>
+                </div>
+                <p id="progress-message">대기 중...</p>
+            </section>
+
+            <section id="result-section" style="display:none;">
+                <h2>생성 결과</h2>
+                <div class="image-grid" id="result-grid"></div>
+            </section>
+        </main>
+
+        <footer>
+            <p>comfy2py로 생성됨 | ComfyUI 워크플로우 기반</p>
+        </footer>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

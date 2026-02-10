@@ -1,0 +1,207 @@
+/**
+ * {{ app_name }} - 클라이언트 JavaScript
+ * comfy2py에 의해 생성됨
+ */
+
+document.addEventListener("DOMContentLoaded", () => {
+    const form = document.getElementById("generate-form");
+    const generateBtn = document.getElementById("generate-btn");
+    const btnText = generateBtn.querySelector(".btn-text");
+    const btnLoading = generateBtn.querySelector(".btn-loading");
+    const progressSection = document.getElementById("progress-section");
+    const progressFill = document.getElementById("progress-fill");
+    const progressMessage = document.getElementById("progress-message");
+    const resultSection = document.getElementById("result-section");
+    const resultGrid = document.getElementById("result-grid");
+
+    // 이미지 미리보기 설정
+    setupImagePreviews();
+
+    // 폼 제출 처리
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        await handleGenerate();
+    });
+
+    /**
+     * 폼 값 수집
+     */
+    function collectFormValues() {
+        const params = {};
+
+{% for param in parameters %}
+{% if param.param_type.value == "boolean" %}
+        params["{{ param.api_name }}"] = document.getElementById("{{ param.api_name }}").checked;
+{% elif param.param_type.value == "integer" %}
+        // {{ param.display_name }}
+{% if param.input_name in ("seed", "noise_seed") %}
+        {
+            const randomize = document.getElementById("{{ param.api_name }}_randomize");
+            if (randomize && randomize.checked) {
+                params["{{ param.api_name }}"] = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER);
+            } else {
+                params["{{ param.api_name }}"] = parseInt(document.getElementById("{{ param.api_name }}").value, 10);
+            }
+        }
+{% else %}
+        params["{{ param.api_name }}"] = parseInt(document.getElementById("{{ param.api_name }}").value, 10);
+{% endif %}
+{% elif param.param_type.value == "float" %}
+        params["{{ param.api_name }}"] = parseFloat(document.getElementById("{{ param.api_name }}").value);
+{% elif param.param_type.value == "image_upload" %}
+        // 이미지 업로드는 별도 처리
+{% else %}
+        params["{{ param.api_name }}"] = document.getElementById("{{ param.api_name }}").value;
+{% endif %}
+{% endfor %}
+
+        return params;
+    }
+
+    /**
+     * 생성 요청 처리
+     */
+    async function handleGenerate() {
+        const params = collectFormValues();
+        setGenerating(true);
+        clearError();
+
+        try {
+            // POST /api/generate 요청
+            const response = await fetch("/api/generate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(params),
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.detail || `서버 오류: ${response.status}`);
+            }
+
+            const data = await response.json();
+
+            if (data.success) {
+                displayResults(data.images);
+                showProgress(100, "생성 완료!");
+            } else {
+                throw new Error(data.message || "생성 실패");
+            }
+        } catch (error) {
+            showError(error.message);
+            hideProgress();
+        } finally {
+            setGenerating(false);
+        }
+    }
+
+    /**
+     * 생성 버튼 상태 변경
+     */
+    function setGenerating(isGenerating) {
+        generateBtn.disabled = isGenerating;
+        btnText.style.display = isGenerating ? "none" : "inline";
+        btnLoading.style.display = isGenerating ? "inline" : "none";
+
+        if (isGenerating) {
+            showProgress(10, "워크플로우 실행 중...");
+        }
+    }
+
+    /**
+     * 진행 상태 표시
+     */
+    function showProgress(percent, message) {
+        progressSection.style.display = "block";
+        progressFill.style.width = percent + "%";
+        progressMessage.textContent = message || "";
+    }
+
+    /**
+     * 진행 상태 숨기기
+     */
+    function hideProgress() {
+        progressSection.style.display = "none";
+    }
+
+    /**
+     * 결과 이미지 표시
+     */
+    function displayResults(images) {
+        if (!images || images.length === 0) {
+            resultSection.style.display = "none";
+            return;
+        }
+
+        resultSection.style.display = "block";
+        resultGrid.innerHTML = "";
+
+        for (const filename of images) {
+            const imageUrl = `/api/images/${encodeURIComponent(filename)}`;
+
+            const card = document.createElement("div");
+            card.className = "result-image";
+
+            const img = document.createElement("img");
+            img.src = imageUrl;
+            img.alt = filename;
+            img.loading = "lazy";
+
+            const actions = document.createElement("div");
+            actions.className = "image-actions";
+
+            const downloadLink = document.createElement("a");
+            downloadLink.href = imageUrl;
+            downloadLink.download = filename;
+            downloadLink.textContent = "다운로드";
+
+            actions.appendChild(downloadLink);
+            card.appendChild(img);
+            card.appendChild(actions);
+            resultGrid.appendChild(card);
+        }
+    }
+
+    /**
+     * 에러 메시지 표시
+     */
+    function showError(message) {
+        clearError();
+        const errorDiv = document.createElement("div");
+        errorDiv.className = "error-message";
+        errorDiv.id = "error-display";
+        errorDiv.textContent = message;
+        form.parentNode.insertBefore(errorDiv, resultSection);
+    }
+
+    /**
+     * 에러 메시지 제거
+     */
+    function clearError() {
+        const existing = document.getElementById("error-display");
+        if (existing) existing.remove();
+    }
+
+    /**
+     * 이미지 파일 미리보기 설정
+     */
+    function setupImagePreviews() {
+        const fileInputs = document.querySelectorAll('input[type="file"][accept="image/*"]');
+        for (const input of fileInputs) {
+            input.addEventListener("change", (e) => {
+                const previewId = input.id + "_preview";
+                const preview = document.getElementById(previewId);
+                if (!preview) return;
+
+                preview.innerHTML = "";
+                const file = e.target.files[0];
+                if (file) {
+                    const img = document.createElement("img");
+                    img.src = URL.createObjectURL(file);
+                    img.onload = () => URL.revokeObjectURL(img.src);
+                    preview.appendChild(img);
+                }
+            });
+        }
+    }
+});
