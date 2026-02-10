@@ -1,0 +1,44 @@
+"""환경변수 기반 설정 - 필수 환경변수가 없으면 시작 시 즉시 오류 발생"""
+
+import os
+import sys
+from pathlib import Path
+
+
+def _require_env(name: str) -> str:
+    """필수 환경변수를 읽고, 없으면 오류 발생"""
+    value = os.environ.get(name)
+    if not value:
+        print(f"오류: 필수 환경변수 '{name}'이(가) 설정되지 않았습니다.", file=sys.stderr)
+        print(f".env 파일 또는 환경변수를 확인해주세요.", file=sys.stderr)
+        sys.exit(1)
+    return value
+
+
+# .env 파일 로드 (python-dotenv가 설치된 경우)
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
+
+# ComfyUI 설치 경로 (필수)
+COMFYUI_PATH: str = _require_env("COMFYUI_PATH")
+
+# 앱 포트 (선택, 기본값: {{ app_port }})
+APP_PORT: int = int(os.environ.get("APP_PORT", "{{ app_port }}"))
+
+# 출력 디렉토리 (선택, 기본값: ./output)
+OUTPUT_DIR: Path = Path(os.environ.get("OUTPUT_DIR", "./output"))
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+# ComfyUI 경로 검증
+comfyui_path = Path(COMFYUI_PATH)
+if not comfyui_path.exists():
+    print(f"오류: ComfyUI 경로가 존재하지 않습니다: {COMFYUI_PATH}", file=sys.stderr)
+    sys.exit(1)
+
+# ComfyUI를 Python 경로에 추가
+if str(comfyui_path) not in sys.path:
+    sys.path.insert(0, str(comfyui_path))
