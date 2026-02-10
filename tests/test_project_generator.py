@@ -57,6 +57,13 @@ class TestProjectGeneration:
         assert (output_dir / "run.sh").exists()
         assert (output_dir / "run.bat").exists()
 
+        # 설치 스크립트
+        assert (output_dir / "install.sh").exists()
+        assert (output_dir / "install.bat").exists()
+
+        # README 문서
+        assert (output_dir / "README.md").exists()
+
         # 출력 디렉토리
         assert (output_dir / "output").is_dir()
 
@@ -124,6 +131,37 @@ class TestProjectGeneration:
 
         run_sh = output_dir / "run.sh"
         assert os.access(str(run_sh), os.X_OK)
+
+    def test_install_sh_executable(self, api_workflow_path, tmp_path):
+        """install.sh 파일이 실행 가능한 권한을 가지는지 확인"""
+        import os
+
+        output_dir = tmp_path / "test_project"
+        self._generate_project(api_workflow_path, output_dir)
+
+        install_sh = output_dir / "install.sh"
+        assert os.access(str(install_sh), os.X_OK)
+
+    def test_readme_contains_app_info(self, api_workflow_path, tmp_path):
+        """README에 앱 이름과 API 정보가 포함되는지 확인"""
+        output_dir = tmp_path / "test_project"
+        self._generate_project(api_workflow_path, output_dir)
+
+        readme = (output_dir / "README.md").read_text(encoding="utf-8")
+        assert "Test App" in readme
+        assert "COMFYUI_PATH" in readme
+        assert "/api/generate" in readme
+
+    def test_install_scripts_contain_uv(self, api_workflow_path, tmp_path):
+        """설치 스크립트에 uv 관련 내용이 포함되는지 확인"""
+        output_dir = tmp_path / "test_project"
+        self._generate_project(api_workflow_path, output_dir)
+
+        install_sh = (output_dir / "install.sh").read_text(encoding="utf-8")
+        assert "uv" in install_sh
+
+        install_bat = (output_dir / "install.bat").read_text(encoding="utf-8")
+        assert "uv" in install_bat
 
     def test_standard_format_workflow(self, standard_workflow_path, tmp_path):
         """일반 형식 워크플로우에서도 프로젝트가 생성되는지 확인"""

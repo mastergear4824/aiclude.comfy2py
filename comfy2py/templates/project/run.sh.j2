@@ -1,5 +1,5 @@
-#!/bin/bash
-# {{ app_name }} 실행 스크립트
+#!/usr/bin/env bash
+# {{ app_name }} - 실행 스크립트 (Linux / macOS)
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,10 +14,19 @@ if [ ! -f .env ]; then
     exit 1
 fi
 
+# 가상환경 활성화
+if [ -d ".venv" ]; then
+    source .venv/bin/activate
+fi
+
 # 의존성 설치 확인
 if ! python -c "import fastapi" 2>/dev/null; then
     echo "의존성을 설치합니다..."
-    pip install -r requirements.txt
+    if command -v uv &> /dev/null; then
+        uv pip install -r requirements.txt
+    else
+        pip install -r requirements.txt
+    fi
 fi
 
 echo "{{ app_name }} 서버를 시작합니다..."

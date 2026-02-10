@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>comfy2py - ComfyUI 워크플로우 변환기</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>comfy2py</h1>
+            <p class="subtitle">ComfyUI 워크플로우를 Python + REST API + Web UI 프로젝트로 변환</p>
+        </header>
+
+        <main>
+            <!-- 1단계: 파일 업로드 -->
+            <section id="upload-section" class="card">
+                <h2><span class="step-badge">1</span> 워크플로우 업로드</h2>
+
+                <div class="upload-area" id="drop-zone">
+                    <div class="upload-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+                            <polyline points="17 8 12 3 7 8"/>
+                            <line x1="12" y1="3" x2="12" y2="15"/>
+                        </svg>
+                    </div>
+                    <p class="upload-text">ComfyUI 워크플로우 JSON 파일을 드래그하거나 클릭하여 업로드</p>
+                    <p class="upload-hint">API Format 및 일반 워크플로우 형식 모두 지원</p>
+                    <input type="file" id="file-input" accept=".json" hidden>
+                </div>
+
+                <div id="file-info" class="file-info" style="display:none;">
+                    <div class="file-badge">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                            <polyline points="14 2 14 8 20 8"/>
+                        </svg>
+                        <span id="file-name"></span>
+                        <span id="file-size" class="file-size"></span>
+                    </div>
+                    <button type="button" id="remove-file" class="btn-icon" title="파일 제거">&times;</button>
+                </div>
+            </section>
+
+            <!-- 2단계: 옵션 설정 -->
+            <section id="options-section" class="card" style="display:none;">
+                <h2><span class="step-badge">2</span> 변환 옵션</h2>
+
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label for="app-name">앱 이름</label>
+                        <input type="text" id="app-name" placeholder="자동 생성 (워크플로우 파일명 기반)">
+                        <small>비워두면 파일명에서 자동 생성됩니다</small>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="app-port">앱 포트</label>
+                        <input type="number" id="app-port" value="8000" min="1024" max="65535">
+                    </div>
+
+                    <div class="form-field checkbox-field">
+                        <label>
+                            <input type="checkbox" id="include-advanced">
+                            <span>고급 파라미터 포함</span>
+                        </label>
+                        <small>batch_size, filename_prefix 등 고급 파라미터도 UI에 노출</small>
+                    </div>
+                </div>
+
+                <div class="actions">
+                    <button type="button" id="convert-btn" class="btn-primary">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="16 3 21 3 21 8"/>
+                            <line x1="4" y1="20" x2="21" y2="3"/>
+                            <polyline points="21 16 21 21 16 21"/>
+                            <line x1="15" y1="15" x2="21" y2="21"/>
+                            <line x1="4" y1="4" x2="9" y2="9"/>
+                        </svg>
+                        <span>프로젝트 변환 시작</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- 3단계: 변환 진행 -->
+            <section id="progress-section" class="card" style="display:none;">
+                <h2><span class="step-badge">3</span> 변환 진행</h2>
+
+                <div class="progress-container">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progress-fill"></div>
+                    </div>
+                    <div class="progress-info">
+                        <span id="progress-percent">0%</span>
+                        <span id="progress-message">준비 중...</span>
+                    </div>
+                </div>
+
+                <div class="step-list" id="step-list">
+                    <div class="step-item" data-step="parse">
+                        <span class="step-icon pending">○</span>
+                        <span>워크플로우 파싱</span>
+                    </div>
+                    <div class="step-item" data-step="analyze">
+                        <span class="step-icon pending">○</span>
+                        <span>파라미터 분석</span>
+                    </div>
+                    <div class="step-item" data-step="generate">
+                        <span class="step-icon pending">○</span>
+                        <span>프로젝트 코드 생성</span>
+                    </div>
+                    <div class="step-item" data-step="zip">
+                        <span class="step-icon pending">○</span>
+                        <span>ZIP 파일 패키징</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 4단계: 다운로드 -->
+            <section id="download-section" class="card" style="display:none;">
+                <h2><span class="step-badge done">✓</span> 변환 완료</h2>
+
+                <div class="download-area">
+                    <div class="download-icon">
+                        <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+                            <polyline points="7 10 12 15 17 10"/>
+                            <line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                    </div>
+                    <p class="download-filename" id="download-filename">project.zip</p>
+                    <button type="button" id="download-btn" class="btn-primary btn-large">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+                            <polyline points="7 10 12 15 17 10"/>
+                            <line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                        <span>ZIP 파일 다운로드</span>
+                    </button>
+
+                    <div class="zip-contents">
+                        <h3>포함 내용</h3>
+                        <ul>
+                            <li><strong>app.py</strong> - FastAPI REST API 서버</li>
+                            <li><strong>executor.py</strong> - ComfyUI 독립 실행 엔진</li>
+                            <li><strong>static/</strong> - 웹 UI (HTML/CSS/JS)</li>
+                            <li><strong>install.sh</strong> - Linux/Mac 설치 스크립트 (uv 기반)</li>
+                            <li><strong>install.bat</strong> - Windows 설치 스크립트 (uv 기반)</li>
+                            <li><strong>README.md</strong> - 사용법 문서</li>
+                        </ul>
+                    </div>
+
+                    <button type="button" id="reset-btn" class="btn-secondary">
+                        다른 워크플로우 변환하기
+                    </button>
+                </div>
+            </section>
+
+            <!-- 에러 표시 -->
+            <section id="error-section" class="card card-error" style="display:none;">
+                <h2>변환 오류</h2>
+                <p id="error-message"></p>
+                <button type="button" id="retry-btn" class="btn-secondary">다시 시도</button>
+            </section>
+        </main>
+
+        <footer>
+            <p>comfy2py &mdash; ComfyUI 워크플로우를 독립 실행 가능한 Python 프로젝트로 변환</p>
+        </footer>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

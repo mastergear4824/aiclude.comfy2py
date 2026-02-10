@@ -54,8 +54,8 @@ class ProjectGenerator:
         # 3. 프론트엔드 코드 생성
         self.frontend_gen.generate(parameters, output_dir)
 
-        # 4. 설정 파일 생성 (requirements.txt, 실행 스크립트, workflow.json 등)
-        self.config_gen.generate(workflow, output_dir)
+        # 4. 설정 파일 생성 (requirements.txt, 실행/설치 스크립트, README, workflow.json 등)
+        self.config_gen.generate(workflow, parameters, output_dir)
 
         return output_dir
 
